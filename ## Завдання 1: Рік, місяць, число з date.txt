@@ -1,0 +1,92 @@
+## Завдання 1: Створити схему та імпортувати дані
+
+CREATE SCHEMA IF NOT EXISTS pandemic;
+USE pandemic;
+SELECT COUNT(*) FROM infectious_cases;
+
+
+## Завдання 2: Нормалізація до 3NF
+
+CREATE TABLE entities (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    entity VARCHAR(255),
+    code VARCHAR(10)
+);
+
+INSERT INTO entities (entity, code)
+SELECT DISTINCT Entity, Code
+FROM infectious_cases;
+
+CREATE TABLE infectious_cases_norm (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    entity_id INT,
+    year YEAR,
+    number_rabies DOUBLE,
+    number_malaria DOUBLE,
+    number_hiv DOUBLE,
+    number_tuberculosis DOUBLE,
+    number_smallpox DOUBLE,
+    number_cholera_cases DOUBLE,
+    FOREIGN KEY (entity_id) REFERENCES entities(id)
+);
+
+INSERT INTO infectious_cases_norm (entity_id, year, number_rabies, number_malaria, number_hiv, number_tuberculosis, number_smallpox, number_cholera_cases)
+SELECT
+    e.id,
+    ic.Year,
+    NULLIF(ic.Number_rabies, ''),
+    NULLIF(ic.Number_malaria, ''),
+    NULLIF(ic.Number_hiv, ''),
+    NULLIF(ic.Number_tuberculosis, ''),
+    NULLIF(ic.Number_smallpox, ''),
+    NULLIF(ic.Number_cholera_cases, '')
+FROM infectious_cases ic
+JOIN entities e ON ic.Entity = e.entity AND ic.Code = e.code;
+
+
+## Завдання 3: Аналіз Number_rabies
+
+SELECT
+    e.entity,
+    e.code,
+    AVG(n.number_rabies) AS avg_rabies,
+    MIN(n.number_rabies) AS min_rabies,
+    MAX(n.number_rabies) AS max_rabies,
+    SUM(n.number_rabies) AS sum_rabies
+FROM infectious_cases_norm n
+JOIN entities e ON n.entity_id = e.id
+WHERE n.number_rabies IS NOT NULL
+GROUP BY e.entity, e.code
+ORDER BY avg_rabies DESC
+LIMIT 10;
+
+
+## Завдання 4: Колонка різниці в роках
+
+SELECT
+    year,
+    MAKEDATE(year, 1) AS first_jan,
+    CURDATE() AS today,
+    TIMESTAMPDIFF(YEAR, MAKEDATE(year, 1), CURDATE()) AS year_diff
+FROM infectious_cases_norm
+WHERE year IS NOT NULL;
+
+
+## Завдання 5: Функція різниці в роках
+
+DROP FUNCTION IF EXISTS year_diff_from_year;
+
+DELIMITER //
+CREATE FUNCTION year_diff_from_year(input_year INT)
+RETURNS INT
+DETERMINISTIC
+BEGIN
+    RETURN TIMESTAMPDIFF(YEAR, MAKEDATE(input_year, 1), CURDATE());
+END //
+DELIMITER ;
+
+SELECT
+    year,
+    year_diff_from_year(year) AS years_since
+FROM infectious_cases_norm
+WHERE year IS NOT NULL;
